@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="bn">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>BILLMAKE — C&F / Bill Software</title>
+
+    <!-- jsPDF + html2canvas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <!-- Firebase (optional) -->
+    <script src="https://www.gstatic.com/firebasejs/9.24.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.24.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.24.0/firebase-firestore-compat.js"></script>
+
+    <style>
+      :root {
+        --primary: #0b3d91;
+        --accent: #ff7a00;
+        --muted: #6c757d;
+        --bg: #f4f6f9;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: "Noto Sans", Arial, sans-serif;
+        margin: 0;
+        background: var(--bg);
+        color: #111;
+      }
+      header {
+        background: linear-gradient(90deg, var(--primary), #072a65);
+        color: #fff;
+        padding: 14px 18px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+      }
+      header .title {
+        font-size: 20px;
+        font-weight: 700;
+      }
+      header .hdr-actions {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .container {
+        max-width: 1200px;
+        margin: 18px auto;
+        padding: 0 14px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 380px;
+        gap: 16px;
+      }
+      @media (max-width: 980px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .card {
+        background: #fff;
+        padding: 14px;
+        border-radius: 10px;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+      }
+      .top-info {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .office {
+        font-weight: 700;
+        color: var(--primary);
+      }
+      .meta small {
+        color: var(--muted);
+      }
+
+      /* form */
+      .row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+      input[type="text"],
+      input[type="number"],
+      select,
+      textarea {
+        padding: 10px;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        font-size: 14px;
+        flex: 1;
+      }
+      button {
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: none;
+        background: var(--primary);
+        color: #fff;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: #6c757d;
+      }
+
+      /* table */
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 12px;
+        font-size: 14px;
+      }
+      th,
+      td {
+        border: 1px solid #e6e9ef;
+        padding: 10px;
+        text-align: center;
+      }
+      th {
+        background: #f2f7ff;
+        color: var(--primary);
+        font-weight: 700;
+      }
+      tfoot td {
+        font-weight: 700;
+        background: #fafafa;
+      }
+
+      .small {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      footer {
+        margin-top: 18px;
+        padding: 12px;
+        text-align: center;
+        background: linear-gradient(90deg, var(--primary), #072a65);
+        color: #fff;
+        border-radius: 8px;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .user-area {
+        background: rgba(255, 255, 255, 0.08);
+        padding: 6px 10px;
+        border-radius: 8px;
+        color: #fff;
+      }
+      .print-icon {
+        background: #28a745;
+        padding: 8px;
+        border-radius: 8px;
+        border: none;
+        color: #fff;
+        cursor: pointer;
+      }
+      .pdf-icon {
+        background: #ff7a00;
+        padding: 8px;
+        border-radius: 8px;
+        border: none;
+        color: #fff;
+        cursor: pointer;
+      }
+      .danger {
+        background: #dc3545;
+      }
+      .editable {
+        border-bottom: 1px dashed #ccc;
+        padding: 4px;
+      }
+      #savedList {
+        max-height: 200px;
+        overflow: auto;
+        margin-top: 8px;
+        border: 1px solid #eee;
+        padding: 8px;
+        border-radius: 6px;
+      }
+      .saved-item {
+        padding: 8px;
+        border-bottom: 1px solid #f1f1f1;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .muted {
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="title">BILLMAKE — C&F Edition</div>
+      <div class="hdr-actions">
+        <div class="user-area" id="userArea">Not signed in</div>
+        <button class="print-icon" id="printBtn" title="Print">🖨 Print</button>
+        <button class="pdf-icon" id="pdfBtn" title="Export PDF">📥 PDF</button>
+      </div>
+    </header>
+
+    <div class="container">
+      <div class="grid">
+        <!-- LEFT: Invoice editor -->
+        <div>
+          <div class="card">
+            <div class="top-info">
+              <div>
+                <div class="office">
+                  অফিস:
+                  <span id="officeName" class="editable" contenteditable
+                    >চট্টগ্রাম জেলা কর্পোরেশন</span
+                  >
+                </div>
+                <div class="small">
+                  ঠিকানা:
+                  <span id="officeAddr" class="editable" contenteditable
+                    >৩০০/এ, চকবাজার, চট্টগ্রাম</span
+                  >
+                </div>
+              </div>
+              <div class="meta right">
+                <div>
+                  <small>Bill No:</small> <strong id="billNo">BILL-001</strong>
+                </div>
+                <div><small>Date:</small> <strong id="billDate"></strong></div>
+              </div>
+            </div>
+
+            <!-- conversion rate -->
+            <div class="row" style="margin-top: 12px">
+              <div style="flex: 1">
+                <label>USD → BDT Rate (Exchange rate)</label>
+                <input
+                  type="number"
+                  id="usdRate"
+                  placeholder="مثلاً 108.50"
+                  value="110"
+                  step="0.01"
+                />
+              </div>
+              <div style="width: 200px">
+                <label>Tax (%)</label>
+                <input
+                  type="number"
+                  id="taxPercent"
+                  value="0"
+                  min="0"
+                  step="0.1"
+                />
+              </div>
+            </div>
+
+            <!-- add item -->
+            <form
+              id="itemForm"
+              onsubmit="return false;"
+              style="margin-top: 12px"
+            >
+              <div class="row">
+                <input
+                  list="itemNamesList"
+                  id="itemName"
+                  placeholder="Item name (type new or select saved)"
+                />
+                <datalist id="itemNamesList"></datalist>
+                <input
+                  type="number"
+                  id="qty"
+                  min="1"
+                  value="1"
+                  placeholder="Quantity"
+                />
+                <input
+                  type="number"
+                  id="unitPrice"
+                  min="0"
+                  value="0"
+                  step="0.01"
+                  placeholder="Unit Price"
+                />
+                <select id="currency">
+                  <option value="BDT">BDT</option>
+                  <option value="USD">USD</option>
+                </select>
+                <button id="addItemBtn">Add</button>
+              </div>
+            </form>
+
+            <!-- items table -->
+            <table id="itemsTable">
+              <thead>
+                <tr>
+                  <th>SL</th>
+                  <th>Item</th>
+                  <th>Qty</th>
+                  <th>Unit (Currency)</th>
+                  <th>Amount (BDT)</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="4">Subtotal (BDT)</td>
+                  <td id="subtotal">0.00</td>
+                </tr>
+                <tr>
+                  <td colspan="4">Tax (<span id="taxPctDisplay">0</span>%)</td>
+                  <td id="taxAmount">0.00</td>
+                </tr>
+                <tr>
+                  <td colspan="4">Grand Total (BDT)</td>
+                  <td id="grandTotal">0.00</td>
+                </tr>
+              </tfoot>
+            </table>
+
+            <div
+              style="
+                display: flex;
+                gap: 8px;
+                margin-top: 12px;
+                justify-content: space-between;
+                align-items: center;
+              "
+            >
+              <div class="actions">
+                <button id="saveLocal">Save (Local)</button>
+                <button id="saveCloud" class="secondary">Save (Cloud)</button>
+                <button id="clearItems" class="danger">Clear</button>
+              </div>
+              <div>
+                <button id="downloadJson" class="secondary">Export JSON</button>
+                <button id="loadJson" class="secondary">Import JSON</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- saved bills -->
+          <div class="card" style="margin-top: 14px">
+            <div
+              style="
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+              "
+            >
+              <strong>Saved Bills</strong>
+              <small class="muted">Click to load</small>
+            </div>
+            <div id="savedList"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT: User, settings, saved items -->
+        <aside>
+          <div class="card">
+            <h3 style="margin: 0 0 8px 0">User</h3>
+            <div id="authArea">
+              <!-- auth form -->
+              <div>
+                <input type="email" id="authEmail" placeholder="Email" />
+                <input type="password" id="authPass" placeholder="Password" />
+                <div style="display: flex; gap: 8px; margin-top: 8px">
+                  <button id="btnLogin">Login</button>
+                  <button id="btnReg" class="secondary">Register</button>
+                </div>
+                <div style="margin-top: 8px">
+                  <button id="btnGoogle" class="secondary">
+                    Sign in with Google
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <hr style="margin: 12px 0" />
+
+            <h4 style="margin: 4px 0">Saved Item Names</h4>
+            <div
+              id="savedNames"
+              style="
+                min-height: 120px;
+                border: 1px solid #eee;
+                padding: 8px;
+                border-radius: 6px;
+              "
+            ></div>
+
+            <hr style="margin: 12px 0" />
+
+            <h4 style="margin: 4px 0">Quick Actions</h4>
+            <div
+              style="
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                margin-top: 8px;
+              "
+            >
+              <button id="newBill">New Bill</button>
+              <button id="exportAllCloud" class="secondary">
+                Export All (Cloud)
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <footer>
+        এই ইমেইলটি “abbasuddin43@yahoo.com” শুধুমাত্র যোগাযোগের জন্য প্রদান করা
+        হয়েছে — BILLMAKE © <span id="yr"></span>
+      </footer>
+    </div>
+
+    <script>
+      /*
+  BILLMAKE — single-file app
+  - Optional Firebase integration: if you set FIREBASE_CONFIG object below, cloud save/load & auth will work.
+  - Otherwise app runs in localStorage-only mode (no backend).
+*/
+
+      document.getElementById("yr").textContent = new Date().getFullYear();
+      document.getElementById("billDate").textContent =
+        new Date().toLocaleDateString();
+
+      // ---------  PUT YOUR FIREBASE CONFIG HERE (optional) ----------
+      const FIREBASE_CONFIG = null;
+      /*
+Example:
+const FIREBASE_CONFIG = {
+  apiKey: "...",
+  authDomain: "...",
+  projectId: "...",
+  storageBucket: "...",
+  messagingSenderId: "...",
+  appId: "..."
+};
+*/
+
+      // ---------- Firebase init (if provided) ----------
+      let firebaseApp = null,
+        auth = null,
+        db = null,
+        firebaseEnabled = false;
+      if (FIREBASE_CONFIG) {
+        try {
+          firebaseApp = firebase.initializeApp(FIREBASE_CONFIG);
+          auth = firebase.auth();
+          db = firebase.firestore();
+          firebaseEnabled = true;
+          console.log("Firebase enabled");
+        } catch (e) {
+          console.warn("Firebase init failed", e);
+          firebaseEnabled = false;
+        }
+      }
+
+      // ---------- State ----------
+      let savedItemNames = JSON.parse(
+        localStorage.getItem("bm_itemNames") || "[]"
+      ); // array
+      let items = JSON.parse(localStorage.getItem("bm_currentItems") || "[]"); // current bill items
+      let savedBills = JSON.parse(
+        localStorage.getItem("bm_savedBills") || "[]"
+      ); // local saved bills
+      let currentUser = JSON.parse(localStorage.getItem("bm_user") || "null");
+
+      // ---------- Helpers ----------
+      function $(id) {
+        return document.getElementById(id);
+      }
+      function fmt(n) {
+        return Number(n).toFixed(2);
+      }
+      function saveLocalState() {
+        localStorage.setItem("bm_currentItems", JSON.stringify(items));
+      }
+      function saveItemNames() {
+        localStorage.setItem("bm_itemNames", JSON.stringify(savedItemNames));
+        renderSavedNames();
+        renderDatalist();
+      }
+      function saveSavedBills() {
+        localStorage.setItem("bm_savedBills", JSON.stringify(savedBills));
+        renderSavedList();
+      }
+
+      // ---------- Render functions ----------
+      function renderDatalist() {
+        const dl = $("itemNamesList");
+        dl.innerHTML = "";
+        savedItemNames.forEach((n) => {
+          const opt = document.createElement("option");
+          opt.value = n;
+          dl.appendChild(opt);
+        });
+      }
+      function renderSavedNames() {
+        const wrap = $("savedNames");
+        wrap.innerHTML = "";
+        if (savedItemNames.length === 0) {
+          wrap.innerHTML = '<div class="small muted">No saved names</div>';
+          return;
+        }
+        savedItemNames.forEach((n) => {
+          const d = document.createElement("div");
+          d.textContent = n;
+          d.style.padding = "6px 4px";
+          wrap.appendChild(d);
+        });
+      }
+      function renderItemsTable() {
+        const tbody = document.querySelector("#itemsTable tbody");
+        tbody.innerHTML = "";
+        const rate = parseFloat($("usdRate").value) || 1;
+        let subtotal = 0;
+        items.forEach((it, idx) => {
+          const tr = document.createElement("tr");
+          // amount in BDT: if currency USD convert
+          let amountBDT =
+            it.unitPrice * it.qty * (it.currency === "USD" ? rate : 1);
+          subtotal += amountBDT;
+          tr.innerHTML = `
+      <td>${idx + 1}</td>
+      <td style="text-align:left">${escapeHtml(it.name)}</td>
+      <td>${it.qty}</td>
+      <td>${fmt(it.unitPrice)} ${it.currency}</td>
+      <td>${fmt(amountBDT)}</td>
+      <td>
+        <button data-i="${idx}" class="editBtn">Edit</button>
+        <button data-i="${idx}" class="delBtn">Delete</button>
+      </td>
+    `;
+          tbody.appendChild(tr);
+        });
+        $("subtotal").textContent = fmt(subtotal);
+        const taxPct = parseFloat($("taxPercent").value) || 0;
+        $("taxPctDisplay").textContent = fmt(taxPct);
+        const taxAmt = subtotal * (taxPct / 100);
+        $("taxAmount").textContent = fmt(taxAmt);
+        $("grandTotal").textContent = fmt(subtotal + taxAmt);
+      }
+
+      function renderSavedList() {
+        const wrap = $("savedList");
+        wrap.innerHTML = "";
+        if (savedBills.length === 0) {
+          wrap.innerHTML = '<div class="small muted">No saved bills</div>';
+          return;
+        }
+        savedBills
+          .slice()
+          .reverse()
+          .forEach((b, idx) => {
+            const div = document.createElement("div");
+            div.className = "saved-item";
+            const left = document.createElement("div");
+            left.innerHTML = `<strong>${escapeHtml(
+              b.meta.client || "Client"
+            )}</strong><div class="muted">${b.meta.no} • ${b.meta.date}</div>`;
+            const right = document.createElement("div");
+            const loadBtn = document.createElement("button");
+            loadBtn.textContent = "Load";
+            loadBtn.onclick = () => {
+              loadBill(b);
+            };
+            const delBtn = document.createElement("button");
+            delBtn.textContent = "Delete";
+            delBtn.onclick = () => {
+              if (confirm("Delete this bill?")) {
+                savedBills.splice(savedBills.indexOf(b), 1);
+                saveSavedBills();
+              }
+            };
+            right.appendChild(loadBtn);
+            right.appendChild(delBtn);
+            div.appendChild(left);
+            div.appendChild(right);
+            wrap.appendChild(div);
+          });
+      }
+
+      // escape
+      function escapeHtml(s) {
+        return String(s).replace(
+          /[&<>"']/g,
+          (m) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            }[m])
+        );
+      }
+
+      // ---------- Item add/edit/delete ----------
+      $("addItemBtn").addEventListener("click", () => {
+        const name = $("itemName").value.trim();
+        const qty = parseFloat($("qty").value) || 0;
+        const unitPrice = parseFloat($("unitPrice").value) || 0;
+        const currency = $("currency").value;
+        if (!name || qty <= 0) {
+          alert("Enter valid name and qty");
+          return;
+        }
+        // push
+        items.push({ name, qty, unitPrice, currency });
+        if (!savedItemNames.includes(name)) {
+          savedItemNames.push(name);
+          saveItemNames();
+        }
+        saveLocalState();
+        renderItemsTable();
+        // clear
+        $("itemName").value = "";
+        $("qty").value = 1;
+        $("unitPrice").value = 0;
+      });
+      document
+        .querySelector("#itemsTable tbody")
+        .addEventListener("click", (e) => {
+          if (e.target.matches(".delBtn")) {
+            const i = parseInt(e.target.dataset.i, 10);
+            if (confirm("Remove item?")) {
+              items.splice(i, 1);
+              saveLocalState();
+              renderItemsTable();
+            }
+          } else if (e.target.matches(".editBtn")) {
+            const i = parseInt(e.target.dataset.i, 10);
+            const it = items[i];
+            const newName = prompt("Item name", it.name);
+            if (newName === null) return;
+            const newQty = parseFloat(prompt("Quantity", it.qty));
+            if (isNaN(newQty) || newQty <= 0) return alert("Invalid qty");
+            const newPrice = parseFloat(prompt("Unit price", it.unitPrice));
+            if (isNaN(newPrice) || newPrice < 0) return alert("Invalid price");
+            const newCur =
+              prompt("Currency (BDT or USD)", it.currency) || it.currency;
+            items[i] = {
+              name: newName.trim(),
+              qty: newQty,
+              unitPrice: newPrice,
+              currency: newCur.toUpperCase() === "USD" ? "USD" : "BDT",
+            };
+            if (!savedItemNames.includes(items[i].name)) {
+              savedItemNames.push(items[i].name);
+              saveItemNames();
+            }
+            saveLocalState();
+            renderItemsTable();
+          }
+        });
+
+      // ---------- Save / Load bills ----------
+      function buildBillMeta() {
+        return {
+          no: $("billNo").textContent || "BILL-000",
+          date: $("billDate").textContent || new Date().toLocaleDateString(),
+          office: $("officeName").textContent.trim(),
+          address: $("officeAddr").textContent.trim(),
+          client: document.querySelector("#clientName")?.value || "",
+          rate: parseFloat($("usdRate").value) || 1,
+          tax: parseFloat($("taxPercent").value) || 0,
+        };
+      }
+
+      $("saveLocal").addEventListener("click", () => {
+        const meta = buildBillMeta();
+        const bill = { meta, items: JSON.parse(JSON.stringify(items)) };
+        savedBills.push(bill);
+        saveSavedBills();
+        alert("Saved locally");
+      });
+
+      function loadBill(b) {
+        items = JSON.parse(JSON.stringify(b.items || []));
+        saveLocalState();
+        renderItemsTable();
+        alert("Bill loaded");
+      }
+
+      // cloud save (if firebase enabled)
+      $("saveCloud").addEventListener("click", async () => {
+        if (!firebaseEnabled) {
+          alert("Firebase not configured. Cloud save disabled.");
+          return;
+        }
+        const user = auth.currentUser;
+        if (!user) {
+          alert("Sign in first");
+          return;
+        }
+        const meta = buildBillMeta();
+        const bill = {
+          meta,
+          items: JSON.parse(JSON.stringify(items)),
+          owner: user.uid,
+          createdAt: new Date(),
+        };
+        try {
+          const ref = await db.collection("bills").add(bill);
+          alert("Saved to cloud: " + ref.id);
+        } catch (e) {
+          console.error(e);
+          alert("Cloud save error");
+        }
+      });
+
+      // ---------- Export / Import JSON ----------
+      $("downloadJson").addEventListener("click", () => {
+        const blob = new Blob(
+          [JSON.stringify({ meta: buildBillMeta(), items }, null, 2)],
+          { type: "application/json" }
+        );
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "bill.json";
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+      $("loadJson").addEventListener("click", () => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = ".json";
+        input.onchange = () => {
+          const file = input.files[0];
+          const fr = new FileReader();
+          fr.onload = () => {
+            try {
+              const data = JSON.parse(fr.result);
+              items = data.items || [];
+              saveLocalState();
+              renderItemsTable();
+              alert("Imported");
+            } catch (e) {
+              alert("Invalid JSON");
+            }
+          };
+          fr.readAsText(file);
+        };
+        input.click();
+      });
+
+      // ---------- Print & PDF ----------
+      $("printBtn").addEventListener("click", () => window.print());
+      $("pdfBtn").addEventListener("click", async () => {
+        const el = document.querySelector(".card"); // main card (you can capture bigger area)
+        const canvas = await html2canvas(document.querySelector(".card"), {
+          scale: 2,
+        });
+        const img = canvas.toDataURL("image/png");
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF("p", "mm", "a4");
+        const imgProps = pdf.getImageProperties(img);
+        const pdfW = pdf.internal.pageSize.getWidth();
+        const pdfH = (imgProps.height * pdfW) / imgProps.width;
+        pdf.addImage(img, "PNG", 0, 0, pdfW, pdfH);
+        pdf.save("bill.pdf");
+      });
+
+      // ---------- Saved bills render & initial load ----------
+      renderSavedNames();
+      renderDatalist();
+      renderItemsTable();
+      renderSavedList();
+
+      // ---------- New bill / clear ----------
+      $("newBill").addEventListener("click", () => {
+        items = [];
+        saveLocalState();
+        renderItemsTable();
+        $("billNo").textContent =
+          "BILL-" + String(Math.floor(Math.random() * 900 + 100));
+      });
+      $("clearItems").addEventListener("click", () => {
+        if (confirm("Clear all items?")) {
+          items = [];
+          saveLocalState();
+          renderItemsTable();
+        }
+      });
+
+      // ---------- Saved names load on start ----------
+      if (savedItemNames.length > 0) renderDatalist();
+
+      // ---------- Auth logic (basic) ----------
+      if (firebaseEnabled) {
+        // Firebase Auth listeners
+        auth.onAuthStateChanged((user) => {
+          if (user) {
+            currentUser = {
+              email: user.email,
+              uid: user.uid,
+              name: user.displayName || user.email,
+            };
+            localStorage.setItem("bm_user", JSON.stringify(currentUser));
+            document.getElementById("userArea").textContent = currentUser.name;
+          } else {
+            currentUser = null;
+            localStorage.removeItem("bm_user");
+            document.getElementById("userArea").textContent = "Not signed in";
+          }
+        });
+
+        $("btnLogin").addEventListener("click", async () => {
+          const em = $("authEmail").value.trim(),
+            pw = $("authPass").value;
+          if (!em || !pw) return alert("Enter cred");
+          try {
+            await auth.signInWithEmailAndPassword(em, pw);
+            alert("Signed in");
+          } catch (e) {
+            alert(e.message);
+          }
+        });
+        $("btnReg").addEventListener("click", async () => {
+          const em = $("authEmail").value.trim(),
+            pw = $("authPass").value;
+          if (!em || !pw) return alert("Enter cred");
+          try {
+            await auth.createUserWithEmailAndPassword(em, pw);
+            alert("Registered, now sign in");
+          } catch (e) {
+            alert(e.message);
+          }
+        });
+        $("btnGoogle").addEventListener("click", async () => {
+          const provider = new firebase.auth.GoogleAuthProvider();
+          try {
+            await auth.signInWithPopup(provider);
+            alert("Signed in with Google");
+          } catch (e) {
+            alert(e.message);
+          }
+        });
+      } else {
+        // Local auth fallback (store single local user)
+        const localUser = JSON.parse(localStorage.getItem("bm_user") || "null");
+        if (localUser) {
+          document.getElementById("userArea").textContent =
+            localUser.name || localUser.email;
+          currentUser = localUser;
+        }
+        $("btnLogin").addEventListener("click", () => {
+          const em = $("authEmail").value.trim(),
+            pw = $("authPass").value;
+          const users = JSON.parse(
+            localStorage.getItem("bm_localUsers") || "[]"
+          );
+          const u = users.find((x) => x.email === em && x.pass === pw);
+          if (u) {
+            currentUser = { email: u.email, name: u.name || u.email };
+            localStorage.setItem("bm_user", JSON.stringify(currentUser));
+            document.getElementById("userArea").textContent = currentUser.name;
+            alert("Signed in (local)");
+          } else alert("Invalid local credentials. Register first.");
+        });
+        $("btnReg").addEventListener("click", () => {
+          const em = $("authEmail").value.trim(),
+            pw = $("authPass").value;
+          if (!em || !pw) return alert("Enter");
+          const users = JSON.parse(
+            localStorage.getItem("bm_localUsers") || "[]"
+          );
+          if (users.find((x) => x.email === em))
+            return alert("User exists (local)");
+          users.push({ email: em, pass: pw, name: em.split("@")[0] });
+          localStorage.setItem("bm_localUsers", JSON.stringify(users));
+          alert("Local user registered. Now login.");
+        });
+        $("btnGoogle").addEventListener("click", () =>
+          alert("Google sign-in works only with Firebase config enabled.")
+        );
+      }
+
+      // ---------- Cloud export button (if firebase enabled) ----------
+      $("exportAllCloud").addEventListener("click", async () => {
+        if (!firebaseEnabled) {
+          alert("Firebase not configured");
+          return;
+        }
+        const user = auth.currentUser;
+        if (!user) return alert("Sign in");
+        // fetch bills for user
+        const q = await db
+          .collection("bills")
+          .where("owner", "==", user.uid)
+          .get();
+        const arr = [];
+        q.forEach((doc) => arr.push({ id: doc.id, ...doc.data() }));
+        const blob = new Blob([JSON.stringify(arr, null, 2)], {
+          type: "application/json",
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "my_bills.json";
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      // ---------- finally: keep local savedBills in sync on start ----------
+      if (savedBills.length > 0) renderSavedList();
+    </script>
+  </body>
+</html>
